@@ -1,0 +1,106 @@
+/**
+ * Frontend Form Styles
+ */
+
+.hscf-form-wrapper {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+.hscf-form {
+    width: 100%;
+}
+
+.hscf-field {
+    margin-bottom: 20px;
+}
+
+.hscf-field label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: var(--hscf-primary, #0066cc);
+}
+
+.hscf-field .required {
+    color: #dc3545;
+}
+
+.hscf-field input[type="text"],
+.hscf-field input[type="email"],
+.hscf-field input[type="tel"],
+.hscf-field input[type="url"],
+.hscf-field textarea {
+    width: 100%;
+    padding: 12px;
+    border: 2px solid #ddd;
+    border-radius: 4px;
+    font-size: 16px;
+    font-family: inherit;
+    transition: border-color 0.3s ease;
+}
+
+.hscf-field input:focus,
+.hscf-field textarea:focus {
+    outline: none;
+    border-color: var(--hscf-primary, #0066cc);
+}
+
+.hscf-field textarea {
+    resize: vertical;
+    min-height: 120px;
+}
+
+.hscf-submit {
+    width: 100%;
+    padding: 14px 24px;
+    background-color: var(--hscf-button, #0066cc);
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.hscf-submit:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+}
+
+.hscf-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.hscf-message {
+    padding: 15px;
+    margin-top: 20px;
+    border-radius: 4px;
+    font-weight: 500;
+}
+
+.hscf-message.success {
+    background-color: var(--hscf-success, #28a745);
+    color: #fff;
+}
+
+.hscf-message.error {
+    background-color: var(--hscf-error, #dc3545);
+    color: #fff;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .hscf-form-wrapper {
+        padding: 15px;
+    }
+    
+    .hscf-field input,
+    .hscf-field textarea {
+        font-size: 14px;
+    }
+}
