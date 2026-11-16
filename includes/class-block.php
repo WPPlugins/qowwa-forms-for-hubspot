@@ -20,9 +20,15 @@ class HSCF_Block {
     }
     
     private function __construct() {
-        add_action('init', array($this, 'register_block'));
+        // The plugin creates this object inside its own `init` callback. A callback added to
+        // the action that is currently running (same priority) is never called, so register
+        // straight away in that case — otherwise the block renders as nothing.
+        if (did_action('init') || doing_action('init')) {
+            $this->register_block();
+        } else {
+            add_action('init', array($this, 'register_block'));
+        }
         add_action('enqueue_block_editor_assets', array($this, 'enqueue_editor_assets'));
-        add_action('wp_enqueue_scripts', array($this, 'enqueue_frontend_assets'));
     }
     
     /**
@@ -73,6 +79,14 @@ class HSCF_Block {
                     'type' => 'string',
                     'default' => 'Thank you! Your form has been submitted successfully.',
                 ),
+                'redirectUrl' => array(
+                    'type' => 'string',
+                    'default' => '',
+                ),
+                'formName' => array(
+                    'type' => 'string',
+                    'default' => '',
+                ),
             ),
         );
     }
@@ -92,7 +106,7 @@ class HSCF_Block {
         wp_enqueue_script(
             'hscf-block-editor',
             HSCF_PLUGIN_URL . 'build/index.js',
-            array('wp-blocks', 'wp-element', 'wp-editor', 'wp-components', 'wp-i18n'),
+            array('wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'wp-i18n', 'wp-server-side-render'),
             HSCF_VERSION,
             true
         );
@@ -110,99 +124,34 @@ class HSCF_Block {
     }
     
     /**
-     * Enqueue frontend assets
-     */
-    public function enqueue_frontend_assets() {
-        if (!is_admin() && has_block('qowwa-forms-for-hubspot/form')) {
-            wp_enqueue_style(
-                'hscf-block-style',
-                HSCF_PLUGIN_URL . 'assets/css/frontend.css',
-                array(),
-                HSCF_VERSION
-            );
-            
-            wp_enqueue_script(
-                'hscf-frontend',
-                HSCF_PLUGIN_URL . 'assets/js/frontend.js',
-                array('jquery'),
-                HSCF_VERSION,
-                true
-            );
-            
-            wp_localize_script('hscf-frontend', 'hscfFrontend', array(
-                'ajax_url' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('hscf_form_nonce')
-            ));
-        }
-    }
-    
-    /**
      * Render block on frontend
      */
     public function render_block($attributes) {
-        $form_id = isset($attributes['formId']) ? esc_attr($attributes['formId']) : '';
-        $primary_color = isset($attributes['primaryColor']) ? esc_attr($attributes['primaryColor']) : '#0066cc';
-        $button_color = isset($attributes['buttonColor']) ? esc_attr($attributes['buttonColor']) : '#0066cc';
-        $success_color = isset($attributes['successColor']) ? esc_attr($attributes['successColor']) : '#28a745';
-        $error_color = isset($attributes['errorColor']) ? esc_attr($attributes['errorColor']) : '#dc3545';
-        $fields = isset($attributes['fields']) ? $attributes['fields'] : array();
-        $button_text = isset($attributes['buttonText']) ? esc_html($attributes['buttonText']) : 'Submit';
-        $success_message = isset($attributes['successMessage']) ? esc_html($attributes['successMessage']) : 'Thank you!';
-        
-        $unique_id = 'hscf-form-' . uniqid();
-        
-        ob_start();
-        ?>
-        <div class="hscf-form-wrapper" id="<?php echo esc_attr( $unique_id ); ?>" 
-             data-form-id="<?php echo esc_attr( $form_id ); ?>"
-             style="--hscf-primary: <?php echo esc_attr( $primary_color ); ?>; --hscf-button: <?php echo esc_attr( $button_color ); ?>; --hscf-success: <?php echo esc_attr( $success_color ); ?>; --hscf-error: <?php echo esc_attr( $error_color ); ?>;">
-            
-            <form class="hscf-form" method="post">
-                <?php foreach ($fields as $field): 
-                    $field_name = isset($field['name']) ? esc_attr($field['name']) : '';
-                    $field_label = isset($field['label']) ? esc_html($field['label']) : '';
-                    $field_type = isset($field['type']) ? esc_attr($field['type']) : 'text';
-                    $field_required = isset($field['required']) ? $field['required'] : false;
-                ?>
-                    <div class="hscf-field">
-                        <label for="<?php echo esc_attr( $unique_id . '-' . $field_name ); ?>">
-                            <?php echo esc_html( $field_label ); ?>
-                            <?php if ($field_required): ?>
-                                <span class="required">*</span>
-                            <?php endif; ?>
-                        </label>
-                        
-                        <?php if ($field_type === 'textarea'): ?>
-                            <textarea 
-                                id="<?php echo esc_attr( $unique_id . '-' . $field_name ); ?>"
-                                name="<?php echo esc_attr( $field_name ); ?>"
-                                rows="5"
-                                <?php echo $field_required ? esc_attr( 'required' ) : ''; ?>
-                            ></textarea>
-                        <?php else: ?>
-                            <input 
-                                type="<?php echo esc_attr( $field_type ); ?>"
-                                id="<?php echo esc_attr( $unique_id . '-' . $field_name ); ?>"
-                                name="<?php echo esc_attr( $field_name ); ?>"
-                                <?php echo $field_required ? esc_attr( 'required' ) : ''; ?>
-                            >
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-                
-                <!-- Honeypot field for spam protection -->
-                <input type="text" name="website" style="display:none;" tabindex="-1" autocomplete="off">
-                
-                <div class="hscf-field">
-                    <button type="submit" class="hscf-submit">
-                        <?php echo esc_html( $button_text ); ?>
-                    </button>
-                </div>
-                
-                <div class="hscf-message" style="display:none;"></div>
-            </form>
-        </div>
-        <?php
-        return ob_get_clean();
+        $a = wp_parse_args($attributes, array(
+            'formId' => '',
+            'formName' => '',
+            'fields' => array(),
+            'buttonText' => '',
+            'successMessage' => '',
+            'redirectUrl' => '',
+            'primaryColor' => '',
+            'buttonColor' => '',
+            'successColor' => '',
+            'errorColor' => '',
+        ));
+        return HSCF_Renderer::render(array(
+            'form_id' => $a['formId'],
+            'form_name' => $a['formName'],
+            'fields' => $a['fields'],
+            'button_text' => $a['buttonText'],
+            'success_message' => $a['successMessage'],
+            'redirect_url' => $a['redirectUrl'],
+            'colors' => array(
+                'primary' => $a['primaryColor'],
+                'button' => $a['buttonColor'],
+                'success' => $a['successColor'],
+                'error' => $a['errorColor'],
+            ),
+        ));
     }
 }

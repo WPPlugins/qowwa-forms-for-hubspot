@@ -72,6 +72,16 @@ class HSCF_Elementor_Widget extends \Elementor\Widget_Base {
         );
         
         $this->add_control(
+            'redirect_url',
+            [
+                'label' => __('Redirect after success (optional)', 'qowwa-forms-for-hubspot'),
+                'type' => \Elementor\Controls_Manager::TEXT,
+                'placeholder' => '/thank-you/',
+                'description' => __('A page on this site, e.g. /thank-you/ — useful for conversion tracking.', 'qowwa-forms-for-hubspot'),
+            ]
+        );
+
+        $this->add_control(
             'success_message',
             [
                 'label' => __('Success Message', 'qowwa-forms-for-hubspot'),
@@ -124,10 +134,30 @@ class HSCF_Elementor_Widget extends \Elementor\Widget_Base {
                     'tel' => __('Phone', 'qowwa-forms-for-hubspot'),
                     'url' => __('URL', 'qowwa-forms-for-hubspot'),
                     'textarea' => __('Textarea', 'qowwa-forms-for-hubspot'),
+                    'select' => __('Dropdown', 'qowwa-forms-for-hubspot'),
+                    'radio' => __('Radio buttons', 'qowwa-forms-for-hubspot'),
                 ],
             ]
         );
         
+        $repeater->add_control(
+            'field_options',
+            [
+                'label' => __('Options', 'qowwa-forms-for-hubspot'),
+                'type' => \Elementor\Controls_Manager::TEXTAREA,
+                'description' => __('Dropdown / radio only. One per line; use value=Label to send a different internal value.', 'qowwa-forms-for-hubspot'),
+                'condition' => ['field_type' => ['select', 'radio']],
+            ]
+        );
+
+        $repeater->add_control(
+            'field_help',
+            [
+                'label' => __('Help text', 'qowwa-forms-for-hubspot'),
+                'type' => \Elementor\Controls_Manager::TEXT,
+            ]
+        );
+
         $repeater->add_control(
             'field_required',
             [
@@ -232,67 +262,29 @@ class HSCF_Elementor_Widget extends \Elementor\Widget_Base {
      */
     protected function render() {
         $settings = $this->get_settings_for_display();
-        
-        $form_id = !empty($settings['form_id']) ? esc_attr($settings['form_id']) : '';
-        $primary_color = esc_attr($settings['primary_color']);
-        $button_color = esc_attr($settings['button_color']);
-        $success_color = esc_attr($settings['success_color']);
-        $error_color = esc_attr($settings['error_color']);
-        $button_text = esc_html($settings['button_text']);
-        $success_message = esc_html($settings['success_message']);
-        
-        $unique_id = 'hscf-form-' . uniqid();
-        
-        ?>
-        <div class="hscf-form-wrapper" id="<?php echo esc_attr( $unique_id ); ?>" 
-             data-form-id="<?php echo esc_attr( $form_id ); ?>"
-             style="--hscf-primary: <?php echo esc_attr( $primary_color ); ?>; --hscf-button: <?php echo esc_attr( $button_color ); ?>; --hscf-success: <?php echo esc_attr( $success_color ); ?>; --hscf-error: <?php echo esc_attr( $error_color ); ?>;">
-            
-            <form class="hscf-form" method="post">
-                <?php foreach ($settings['fields'] as $field): 
-                    $field_name = esc_attr($field['field_name']);
-                    $field_label = esc_html($field['field_label']);
-                    $field_type = esc_attr($field['field_type']);
-                    $field_required = ($field['field_required'] === 'yes');
-                ?>
-                    <div class="hscf-field">
-                        <label for="<?php echo esc_attr( $unique_id . '-' . $field_name ); ?>">
-                            <?php echo esc_html( $field_label ); ?>
-                            <?php if ($field_required): ?>
-                                <span class="required">*</span>
-                            <?php endif; ?>
-                        </label>
-                        
-                        <?php if ($field_type === 'textarea'): ?>
-                            <textarea 
-                                id="<?php echo esc_attr( $unique_id . '-' . $field_name ); ?>"
-                                name="<?php echo esc_attr( $field_name ); ?>"
-                                rows="5"
-                                <?php echo $field_required ? esc_attr( 'required' ) : ''; ?>
-                            ></textarea>
-                        <?php else: ?>
-                            <input 
-                                type="<?php echo esc_attr( $field_type ); ?>"
-                                id="<?php echo esc_attr( $unique_id . '-' . $field_name ); ?>"
-                                name="<?php echo esc_attr( $field_name ); ?>"
-                                <?php echo $field_required ? esc_attr( 'required' ) : ''; ?>
-                            >
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-                
-                <!-- Honeypot field for spam protection -->
-                <input type="text" name="website" style="display:none;" tabindex="-1" autocomplete="off">
-                
-                <div class="hscf-field">
-                    <button type="submit" class="hscf-submit">
-                        <?php echo esc_html( $button_text ); ?>
-                    </button>
-                </div>
-                
-                <div class="hscf-message" style="display:none;"></div>
-            </form>
-        </div>
-        <?php
+        $fields = array();
+        foreach ((array) $settings['fields'] as $field) {
+            $fields[] = array(
+                'name' => isset($field['field_name']) ? $field['field_name'] : '',
+                'label' => isset($field['field_label']) ? $field['field_label'] : '',
+                'type' => isset($field['field_type']) ? $field['field_type'] : 'text',
+                'required' => isset($field['field_required']) && 'yes' === $field['field_required'],
+                'options' => isset($field['field_options']) ? $field['field_options'] : '',
+                'help' => isset($field['field_help']) ? $field['field_help'] : '',
+            );
+        }
+        echo HSCF_Renderer::render(array( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the renderer.
+            'form_id' => isset($settings['form_id']) ? $settings['form_id'] : '',
+            'fields' => $fields,
+            'button_text' => isset($settings['button_text']) ? $settings['button_text'] : '',
+            'success_message' => isset($settings['success_message']) ? $settings['success_message'] : '',
+            'redirect_url' => isset($settings['redirect_url']) ? $settings['redirect_url'] : '',
+            'colors' => array(
+                'primary' => isset($settings['primary_color']) ? $settings['primary_color'] : '',
+                'button' => isset($settings['button_color']) ? $settings['button_color'] : '',
+                'success' => isset($settings['success_color']) ? $settings['success_color'] : '',
+                'error' => isset($settings['error_color']) ? $settings['error_color'] : '',
+            ),
+        ));
     }
 }

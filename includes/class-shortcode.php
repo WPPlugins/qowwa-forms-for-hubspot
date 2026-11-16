@@ -27,114 +27,66 @@ class HSCF_Shortcode {
      * Render form via shortcode
      *
      * Usage: [hscf_form]
-     * With custom settings: [hscf_form form_id="xxx" button_text="Send" button_color="#ff0000"]
+     * With custom settings: [hscf_form form_id="xxx" button_text="Send" redirect_url="/thank-you/"]
+     *
+     * fields: comma-separated "name:Label:type:required[:options[:help]]".
+     *   type     text | email | tel | url | number | textarea | select | radio
+     *   options  for select/radio, separated by "|" (use value=Label for a different value)
+     * e.g. fields="firstname:First name:text:yes,email:Work email:email:yes,service:What do you need?:select:yes:Website|Online store|Not sure yet"
      *
      * @param array $atts Shortcode attributes.
      */
     public function render_form($atts) {
-        // Parse attributes
         $atts = shortcode_atts(array(
             'form_id' => '',
+            'form_name' => '',
             'button_text' => 'Submit',
             'success_message' => 'Thank you! Your form has been submitted successfully.',
-            'primary_color' => '#0066cc',
-            'button_color' => '#0066cc',
-            'success_color' => '#28a745',
-            'error_color' => '#dc3545',
+            'redirect_url' => '',
+            'primary_color' => '',
+            'button_color' => '',
+            'success_color' => '',
+            'error_color' => '',
             'fields' => 'firstname:First Name:text:yes,lastname:Last Name:text:yes,email:Email:email:yes,message:Message:textarea:no'
         ), $atts, 'hscf_form');
-        
-        // Parse fields
-        $fields = $this->parse_fields($atts['fields']);
-        
-        // Sanitize attributes
-        $form_id = sanitize_text_field($atts['form_id']);
-        $button_text = sanitize_text_field($atts['button_text']);
-        $success_message = sanitize_text_field($atts['success_message']);
-        $primary_color = sanitize_hex_color($atts['primary_color']);
-        $button_color = sanitize_hex_color($atts['button_color']);
-        $success_color = sanitize_hex_color($atts['success_color']);
-        $error_color = sanitize_hex_color($atts['error_color']);
-        
-        $unique_id = 'hscf-form-' . uniqid();
-        
-        // Enqueue assets
-        wp_enqueue_style('hscf-block-style');
-        wp_enqueue_script('hscf-frontend');
-        
-        // Start output buffering
-        ob_start();
-        ?>
-        <div class="hscf-form-wrapper" id="<?php echo esc_attr($unique_id); ?>" 
-             data-form-id="<?php echo esc_attr($form_id); ?>"
-             style="--hscf-primary: <?php echo esc_attr($primary_color); ?>; --hscf-button: <?php echo esc_attr($button_color); ?>; --hscf-success: <?php echo esc_attr($success_color); ?>; --hscf-error: <?php echo esc_attr($error_color); ?>;">
-            
-            <form class="hscf-form" method="post">
-                <?php foreach ($fields as $field): ?>
-                    <div class="hscf-field">
-                        <label for="<?php echo esc_attr($unique_id . '-' . $field['name']); ?>">
-                            <?php echo esc_html($field['label']); ?>
-                            <?php if ($field['required']): ?>
-                                <span class="required">*</span>
-                            <?php endif; ?>
-                        </label>
-                        
-                        <?php if ($field['type'] === 'textarea'): ?>
-                            <textarea 
-                                id="<?php echo esc_attr($unique_id . '-' . $field['name']); ?>"
-                                name="<?php echo esc_attr($field['name']); ?>"
-                                rows="5"
-                                <?php echo $field['required'] ? 'required' : ''; ?>
-                            ></textarea>
-                        <?php else: ?>
-                            <input 
-                                type="<?php echo esc_attr($field['type']); ?>"
-                                id="<?php echo esc_attr($unique_id . '-' . $field['name']); ?>"
-                                name="<?php echo esc_attr($field['name']); ?>"
-                                <?php echo $field['required'] ? 'required' : ''; ?>
-                            >
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-                
-                <!-- Honeypot field for spam protection -->
-                <input type="text" name="website" style="display:none;" tabindex="-1" autocomplete="off">
-                
-                <div class="hscf-field">
-                    <button type="submit" class="hscf-submit">
-                        <?php echo esc_html($button_text); ?>
-                    </button>
-                </div>
-                
-                <div class="hscf-message" style="display:none;"></div>
-            </form>
-        </div>
-        <?php
-        
-        return ob_get_clean();
+
+        return HSCF_Renderer::render(array(
+            'form_id' => $atts['form_id'],
+            'form_name' => $atts['form_name'],
+            'fields' => $this->parse_fields($atts['fields']),
+            'button_text' => $atts['button_text'],
+            'success_message' => $atts['success_message'],
+            'redirect_url' => $atts['redirect_url'],
+            'colors' => array(
+                'primary' => $atts['primary_color'],
+                'button' => $atts['button_color'],
+                'success' => $atts['success_color'],
+                'error' => $atts['error_color'],
+            ),
+        ));
     }
-    
+
     /**
      * Parse fields string into array
-     * Format: name:label:type:required,name:label:type:required
+     * Format: name:label:type:required[:options[:help]],…
      */
     private function parse_fields($fields_string) {
         $fields = array();
-        $field_items = explode(',', $fields_string);
-        
-        foreach ($field_items as $item) {
+
+        foreach (explode(',', $fields_string) as $item) {
             $parts = explode(':', trim($item));
-            
             if (count($parts) >= 4) {
                 $fields[] = array(
-                    'name' => sanitize_key($parts[0]),
-                    'label' => sanitize_text_field($parts[1]),
-                    'type' => in_array($parts[2], array('text', 'email', 'tel', 'url', 'textarea')) ? $parts[2] : 'text',
-                    'required' => ($parts[3] === 'yes' || $parts[3] === 'true' || $parts[3] === '1')
+                    'name' => $parts[0],
+                    'label' => $parts[1],
+                    'type' => $parts[2],
+                    'required' => in_array($parts[3], array('yes', 'true', '1'), true),
+                    'options' => isset($parts[4]) ? $parts[4] : '',
+                    'help' => isset($parts[5]) ? $parts[5] : '',
                 );
             }
         }
-        
+
         // Default fields if none provided or parsing failed
         if (empty($fields)) {
             $fields = array(
@@ -144,8 +96,7 @@ class HSCF_Shortcode {
                 array('name' => 'message', 'label' => 'Message', 'type' => 'textarea', 'required' => false),
             );
         }
-        
+
         return $fields;
     }
 }
-

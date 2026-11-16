@@ -2,9 +2,9 @@
 /**
  * Plugin Name: Qowwa Forms for HubSpot
  * Description: Embed and customize HubSpot CRM forms with full styling control. Works with HubSpot free tier.
- * Version: 1.0.7
+ * Version: 1.1.0
  * Author: Qowwa Business Solutions
- * Author URI: https://qowwa.net/en-eg/
+ * Author URI: https://qowwa.net/
  * Author Email: info@qowwa.net
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('HSCF_VERSION', '1.0.6');
+define('HSCF_VERSION', '1.1.0');
 define('HSCF_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('HSCF_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('HSCF_PLUGIN_BASENAME', plugin_basename(__FILE__));
@@ -57,6 +57,7 @@ class HSCF_Plugin {
      * Load required files
      */
     private function load_dependencies() {
+        require_once HSCF_PLUGIN_DIR . 'includes/class-renderer.php';
         require_once HSCF_PLUGIN_DIR . 'includes/class-settings.php';
         require_once HSCF_PLUGIN_DIR . 'includes/class-hubspot-api.php';
         require_once HSCF_PLUGIN_DIR . 'includes/class-form-handler.php';
@@ -82,6 +83,9 @@ class HSCF_Plugin {
      * Initialize plugin components
      */
     public function init() {
+        // Front-end assets are registered once and enqueued by whichever renderer prints a form.
+        HSCF_Renderer::register_assets();
+
         // Initialize settings
         HSCF_Settings::get_instance();
 

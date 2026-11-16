@@ -11,6 +11,9 @@ if (!defined('ABSPATH')) {
 class HSCF_HubSpot_API {
     
     private $api_base = 'https://api.hubapi.com';
+
+    /** Unauthenticated form submissions live on their own host: api.hubapi.com answers 404 there. */
+    private $forms_base = 'https://api.hsforms.com';
     
     /**
      * Test connection to HubSpot
@@ -110,10 +113,10 @@ class HSCF_HubSpot_API {
     /**
      * Submit to existing HubSpot form
      */
-    public function submit_to_form($portal_id, $form_guid, $fields) {
+    public function submit_to_form($portal_id, $form_guid, $fields, $context = null) {
         $endpoint = sprintf(
             '%s/submissions/v3/integration/submit/%s/%s',
-            $this->api_base,
+            $this->forms_base,
             $portal_id,
             $form_guid
         );
@@ -127,14 +130,21 @@ class HSCF_HubSpot_API {
             );
         }
         
-        $request_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-        $data = array(
-            'fields' => $formatted_fields,
-            'context' => array(
+        // Context (since 1.1.0 passed in by the form handler: the visitor's page, its title and
+        // the hubspotutk cookie). Older callers get the previous behaviour.
+        if (null === $context) {
+            $request_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+            $context = array(
                 'pageUri' => esc_url_raw( home_url( $request_uri ) ),
                 'pageName' => get_the_title()
-            )
+            );
+        }
+        $data = array(
+            'fields' => $formatted_fields,
         );
+        if (!empty($context)) {
+            $data['context'] = $context;
+        }
         
         $response = wp_remote_post(
             $endpoint,

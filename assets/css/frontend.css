@@ -1,106 +1,132 @@
 /**
- * Frontend Form Styles
+ * Qowwa Forms for HubSpot — front-end styles.
+ *
+ * Every rule is wrapped in :where() (zero specificity), so a theme can restyle the
+ * form with ordinary selectors, or just set the custom properties below on
+ * .hscf-form-wrapper. Colours chosen in the block/widget are printed inline.
  */
 
-.hscf-form-wrapper {
-    max-width: 600px;
-    margin: 0 auto;
-    padding: 20px;
+:where(.hscf-form-wrapper) {
+	--hscf-primary: #0066cc;   /* labels, focus */
+	--hscf-button: #0066cc;
+	--hscf-button-text: #fff;
+	--hscf-success: #28a745;
+	--hscf-error: #dc3545;
+	--hscf-border: #cfcfcf;
+	--hscf-field-bg: #fff;
+	--hscf-field-text: inherit;
+	--hscf-radius: 6px;
+	max-width: 600px;
+	margin: 0 auto;
+	padding: 20px;
+	box-sizing: border-box;
 }
 
-.hscf-form {
-    width: 100%;
+:where(.hscf-form) { width: 100%; }
+
+:where(.hscf-field) { margin: 0 0 20px; padding: 0; border: 0; min-width: 0; }
+
+:where(.hscf-field label, .hscf-field legend) {
+	display: block;
+	margin-bottom: 8px;
+	padding: 0;
+	font-weight: 600;
+	color: var(--hscf-primary);
 }
 
-.hscf-field {
-    margin-bottom: 20px;
+:where(.hscf-field .required) { color: var(--hscf-error); }
+
+:where(.hscf-help) { margin: -2px 0 8px; font-size: 0.875em; } /* no opacity: it pushed grey help text below WCAG AA contrast */
+
+:where(.hscf-field) :where(input:not([type="radio"], [type="checkbox"]), select, textarea) {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	min-height: 48px;
+	padding: 12px;
+	border: 2px solid var(--hscf-border);
+	border-radius: var(--hscf-radius);
+	background: var(--hscf-field-bg);
+	color: var(--hscf-field-text);
+	font: inherit;
+	font-size: max(16px, 1em); /* 16px+ stops iOS zooming into the field */
+	transition: border-color 0.2s ease;
 }
 
-.hscf-field label {
-    display: block;
-    margin-bottom: 8px;
-    font-weight: 600;
-    color: var(--hscf-primary, #0066cc);
+:where(.hscf-field) :where(input, select, textarea):focus { outline: none; border-color: var(--hscf-primary); }
+:where(.hscf-field) :where(input, select, textarea):focus-visible { outline: 2px solid var(--hscf-primary); outline-offset: 2px; }
+
+:where(.hscf-field textarea) { resize: vertical; min-height: 120px; }
+
+:where(.hscf-field) [aria-invalid="true"] { border-color: var(--hscf-error); }
+
+:where(.hscf-choices) { display: grid; gap: 8px; }
+:where(.hscf-choice) {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	font-weight: 400;
+	color: inherit;
+	cursor: pointer;
+}
+:where(.hscf-choice input) { width: 18px; height: 18px; margin: 0; accent-color: var(--hscf-primary); }
+
+:where(.hscf-error) {
+	margin: 6px 0 0;
+	font-size: 0.875em;
+	font-weight: 600;
+	color: var(--hscf-error);
 }
 
-.hscf-field .required {
-    color: #dc3545;
+:where(.hscf-submit) {
+	width: 100%;
+	min-height: 48px;
+	padding: 14px 24px;
+	border: none;
+	border-radius: var(--hscf-radius);
+	background-color: var(--hscf-button);
+	color: var(--hscf-button-text);
+	font: inherit;
+	font-size: 16px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: opacity 0.2s ease;
+}
+:where(.hscf-submit):hover { opacity: 0.9; }
+:where(.hscf-submit):disabled { opacity: 0.6; cursor: progress; }
+
+:where(.hscf-message) {
+	margin-top: 20px;
+	padding: 15px;
+	border-radius: var(--hscf-radius);
+	font-weight: 500;
+}
+:where(.hscf-message.success) { background-color: var(--hscf-success); color: #fff; }
+:where(.hscf-message.error) { background-color: var(--hscf-error); color: #fff; }
+:where(.hscf-message):focus { outline: none; }
+
+/* Spam trap: visually hidden rather than display:none (some bots skip hidden fields).
+   Clipped in place, not moved off-screen: left:-9999px widens right-to-left pages by ~10,000px. */
+.hscf-hp {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	overflow: hidden !important;
+	clip-path: inset(50%) !important;
+	white-space: nowrap !important;
+	pointer-events: none;
 }
 
-.hscf-field input[type="text"],
-.hscf-field input[type="email"],
-.hscf-field input[type="tel"],
-.hscf-field input[type="url"],
-.hscf-field textarea {
-    width: 100%;
-    padding: 12px;
-    border: 2px solid #ddd;
-    border-radius: 4px;
-    font-size: 16px;
-    font-family: inherit;
-    transition: border-color 0.3s ease;
-}
+[hidden]:where(.hscf-message, .hscf-error) { display: none; }
 
-.hscf-field input:focus,
-.hscf-field textarea:focus {
-    outline: none;
-    border-color: var(--hscf-primary, #0066cc);
-}
-
-.hscf-field textarea {
-    resize: vertical;
-    min-height: 120px;
-}
-
-.hscf-submit {
-    width: 100%;
-    padding: 14px 24px;
-    background-color: var(--hscf-button, #0066cc);
-    color: #fff;
-    border: none;
-    border-radius: 4px;
-    font-size: 16px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.hscf-submit:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
-}
-
-.hscf-submit:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none;
-}
-
-.hscf-message {
-    padding: 15px;
-    margin-top: 20px;
-    border-radius: 4px;
-    font-weight: 500;
-}
-
-.hscf-message.success {
-    background-color: var(--hscf-success, #28a745);
-    color: #fff;
-}
-
-.hscf-message.error {
-    background-color: var(--hscf-error, #dc3545);
-    color: #fff;
-}
-
-/* Responsive */
 @media (max-width: 768px) {
-    .hscf-form-wrapper {
-        padding: 15px;
-    }
-    
-    .hscf-field input,
-    .hscf-field textarea {
-        font-size: 14px;
-    }
+	:where(.hscf-form-wrapper) { padding: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:where(.hscf-form-wrapper) * { transition: none; }
 }
