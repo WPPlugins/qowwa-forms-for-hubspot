@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Qowwa Forms for HubSpot
  * Description: Embed and customize HubSpot CRM forms with full styling control. Works with HubSpot free tier.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: Qowwa Business Solutions
  * Author URI: https://qowwa.net/
  * Author Email: info@qowwa.net
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('HSCF_VERSION', '1.1.0');
+define('HSCF_VERSION', '1.2.0');
 define('HSCF_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('HSCF_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('HSCF_PLUGIN_BASENAME', plugin_basename(__FILE__));
@@ -57,6 +57,8 @@ class HSCF_Plugin {
      * Load required files
      */
     private function load_dependencies() {
+        require_once HSCF_PLUGIN_DIR . 'includes/class-spam-guard.php';
+        require_once HSCF_PLUGIN_DIR . 'includes/class-captcha.php';
         require_once HSCF_PLUGIN_DIR . 'includes/class-renderer.php';
         require_once HSCF_PLUGIN_DIR . 'includes/class-settings.php';
         require_once HSCF_PLUGIN_DIR . 'includes/class-hubspot-api.php';
@@ -83,6 +85,9 @@ class HSCF_Plugin {
      * Initialize plugin components
      */
     public function init() {
+        // Activation hooks don't run on updates, so check the stored version here.
+        $this->maybe_upgrade();
+
         // Front-end assets are registered once and enqueued by whichever renderer prints a form.
         HSCF_Renderer::register_assets();
 
@@ -108,8 +113,22 @@ class HSCF_Plugin {
             add_option('hscf_connection_mode', 'direct');
         }
 
+        $this->maybe_upgrade();
+
         // Flush rewrite rules
         flush_rewrite_rules();
+    }
+
+    /**
+     * One-time set-up after installing or updating (since 1.2.0): per-site secret,
+     * spam-trap field name and the upgrade time used for the time-token grace period.
+     */
+    public function maybe_upgrade() {
+        if (get_option('hscf_db_version') === HSCF_VERSION) {
+            return;
+        }
+        HSCF_Spam_Guard::install();
+        update_option('hscf_db_version', HSCF_VERSION);
     }
 
     /**

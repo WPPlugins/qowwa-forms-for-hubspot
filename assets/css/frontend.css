@@ -106,7 +106,9 @@
 :where(.hscf-message.error) { background-color: var(--hscf-error); color: #fff; }
 :where(.hscf-message):focus { outline: none; }
 
-/* Spam trap: visually hidden rather than display:none (some bots skip hidden fields).
+/* Spam trap of 1.1.x pages still in a page cache. Since 1.2.0 the trap's wrapper has a per-site
+   class and the same rules are printed inline (see HSCF_Renderer::register_assets()).
+   Visually hidden rather than display:none (some bots skip hidden fields).
    Clipped in place, not moved off-screen: left:-9999px widens right-to-left pages by ~10,000px. */
 .hscf-hp {
 	position: absolute !important;
@@ -120,6 +122,9 @@
 	white-space: nowrap !important;
 	pointer-events: none;
 }
+
+/* Turnstile's flexible widget needs a wrapper that can shrink; 65px avoids a jump while it loads. */
+:where(.hscf-captcha[data-provider="turnstile"]) { min-height: 65px; }
 
 [hidden]:where(.hscf-message, .hscf-error) { display: none; }
 

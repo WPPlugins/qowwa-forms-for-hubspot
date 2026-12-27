@@ -44,6 +44,11 @@ class HSCF_Renderer {
 	 */
 	public static function register_assets() {
 		wp_register_style( 'hscf-block-style', HSCF_PLUGIN_URL . 'assets/css/frontend.css', array(), HSCF_VERSION );
+		// The trap field's wrapper has a per-site class, so its CSS can't live in the static stylesheet.
+		wp_add_inline_style(
+			'hscf-block-style',
+			'.' . HSCF_Spam_Guard::trap_class() . '{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;pointer-events:none}'
+		);
 		wp_register_script(
 			'hscf-frontend',
 			HSCF_PLUGIN_URL . 'assets/js/frontend.js',
@@ -59,6 +64,8 @@ class HSCF_Renderer {
 			'hscfFrontend',
 			array(
 				'ajax_url' => admin_url( 'admin-ajax.php' ),
+				// Trap fields: never validated by the script, sent as they are.
+				'hp'       => HSCF_Spam_Guard::trap_names(),
 				'i18n'     => array(
 					'sending'  => __( 'Sending…', 'qowwa-forms-for-hubspot' ),
 					'required' => __( 'Please fill in this field.', 'qowwa-forms-for-hubspot' ),
@@ -67,6 +74,8 @@ class HSCF_Renderer {
 					'url'      => __( 'Please enter a valid web address, starting with https://', 'qowwa-forms-for-hubspot' ),
 					'invalid'  => __( 'Please check this field.', 'qowwa-forms-for-hubspot' ),
 					'fix'      => __( 'Please correct the highlighted fields.', 'qowwa-forms-for-hubspot' ),
+					'captcha'  => __( 'Please complete the security check, then send the form again.', 'qowwa-forms-for-hubspot' ),
+					'captcha_load' => __( 'The security check could not load. Please turn off any ad or script blocker for this page, reload it and try again.', 'qowwa-forms-for-hubspot' ),
 					'network'  => __( 'Something went wrong. Please check your connection and try again.', 'qowwa-forms-for-hubspot' ),
 				),
 			)
@@ -81,7 +90,7 @@ class HSCF_Renderer {
 	 */
 	public static function normalize_field( $field ) {
 		$name = isset( $field['name'] ) ? sanitize_key( $field['name'] ) : '';
-		if ( '' === $name || in_array( $name, array( 'hscf_hp', 'nonce', 'action' ), true ) ) {
+		if ( '' === $name || in_array( $name, array_merge( HSCF_Spam_Guard::trap_names(), array( 'hscf_t', HSCF_Captcha::FIELD, 'nonce', 'action' ) ), true ) ) {
 			return null;
 		}
 		$type = isset( $field['type'] ) && in_array( $field['type'], self::FIELD_TYPES, true ) ? $field['type'] : 'text';
@@ -134,10 +143,30 @@ class HSCF_Renderer {
 	public static function render( $config ) {
 		wp_enqueue_style( 'hscf-block-style' );
 		wp_enqueue_script( 'hscf-frontend' );
+		$captcha = HSCF_Captcha::should_render();
+		if ( $captcha ) {
+			HSCF_Captcha::enqueue();
+		}
 
 		$uid      = 'hscf-' . wp_unique_id();
 		$fields   = array_values( array_filter( array_map( array( __CLASS__, 'normalize_field' ), (array) ( isset( $config['fields'] ) ? $config['fields'] : array() ) ) ) );
 		$redirect = isset( $config['redirect_url'] ) ? self::safe_redirect_url( $config['redirect_url'] ) : '';
+		$form_id  = isset( $config['form_id'] ) ? (string) $config['form_id'] : '';
+		$trap     = HSCF_Spam_Guard::trap_name();
+
+		/**
+		 * Ask HubSpot's tracking code not to capture this form as a "non-HubSpot form".
+		 * The plugin already sends the submission through the API; a second browser-side
+		 * capture duplicates it and even records submissions the plugin rejected.
+		 *
+		 * Note: data-hs-do-not-collect is a community-reported workaround, not documented by HubSpot.
+		 *
+		 * @since 1.2.0
+		 *
+		 * @param bool  $do_not_collect Default true.
+		 * @param array $config         Form config.
+		 */
+		$do_not_collect = (bool) apply_filters( 'hscf_hs_do_not_collect', true, $config );
 
 		$style = '';
 		foreach ( self::LEGACY_COLORS as $key => $default ) {
@@ -155,21 +184,25 @@ class HSCF_Renderer {
 			<?php if ( $redirect ) : ?>data-redirect="<?php echo esc_url( $redirect ); ?>"<?php endif; ?>
 			<?php if ( ! empty( $config['success_message'] ) ) : ?>data-success="<?php echo esc_attr( $config['success_message'] ); ?>"<?php endif; ?>
 			<?php if ( $style ) : ?>style="<?php echo esc_attr( $style ); ?>"<?php endif; ?>>
-			<form class="hscf-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<form class="hscf-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"<?php echo $do_not_collect ? ' data-hs-do-not-collect="true"' : ''; ?>>
 				<?php foreach ( $fields as $field ) : ?>
 					<?php echo self::render_field( $field, $uid ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in render_field(). ?>
 				<?php endforeach; ?>
 
-				<div class="hscf-hp" aria-hidden="true">
-					<label for="<?php echo esc_attr( $uid . '-hp' ); ?>"><?php esc_html_e( 'Leave this field empty', 'qowwa-forms-for-hubspot' ); ?></label>
-					<input type="text" id="<?php echo esc_attr( $uid . '-hp' ); ?>" name="hscf_hp" value="" tabindex="-1" autocomplete="off">
+				<div class="<?php echo esc_attr( HSCF_Spam_Guard::trap_class() ); ?>" aria-hidden="true">
+					<label for="<?php echo esc_attr( $uid . '-' . $trap ); ?>"><?php esc_html_e( 'Fax', 'qowwa-forms-for-hubspot' ); ?></label>
+					<input type="text" id="<?php echo esc_attr( $uid . '-' . $trap ); ?>" name="<?php echo esc_attr( $trap ); ?>" value="" tabindex="-1" autocomplete="off">
 				</div>
 				<input type="hidden" name="action" value="hscf_submit_form">
-				<input type="hidden" name="hscf_v" value="2">
+				<input type="hidden" name="hscf_v" value="3">
+				<input type="hidden" name="hscf_t" value="<?php echo esc_attr( HSCF_Spam_Guard::make_token( $form_id ) ); ?>">
 				<input type="hidden" name="form_id" value="<?php echo esc_attr( isset( $config['form_id'] ) ? $config['form_id'] : '' ); ?>">
 				<input type="hidden" name="redirect_url" value="<?php echo esc_url( $redirect ); ?>">
 				<input type="hidden" name="nonce" value="<?php echo esc_attr( wp_create_nonce( 'hscf_form_nonce' ) ); ?>">
 
+				<?php if ( $captcha ) : ?>
+					<?php echo HSCF_Captcha::markup(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in markup(). ?>
+				<?php endif; ?>
 				<div class="hscf-field hscf-actions">
 					<button type="submit" class="hscf-submit"><?php echo esc_html( isset( $config['button_text'] ) && '' !== $config['button_text'] ? $config['button_text'] : __( 'Submit', 'qowwa-forms-for-hubspot' ) ); ?></button>
 				</div>

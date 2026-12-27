@@ -36,7 +36,15 @@ class HSCF_Form_Handler {
      */
     public function send_nonce() {
         nocache_headers();
-        wp_send_json_success(array('nonce' => wp_create_nonce('hscf_form_nonce')));
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- public, read-only: hands out tokens.
+        $form_id = isset($_GET['form_id']) ? sanitize_text_field(wp_unslash($_GET['form_id'])) : '';
+        $current = isset($_GET['t']) ? sanitize_text_field(wp_unslash($_GET['t'])) : '';
+        // phpcs:enable
+        wp_send_json_success(array(
+            'nonce' => wp_create_nonce('hscf_form_nonce'),
+            // Time token (since 1.2.0): pages served from a cache get a valid one here.
+            't' => HSCF_Spam_Guard::refresh_token($form_id, $current),
+        ));
     }
 
     /**
@@ -60,6 +68,13 @@ class HSCF_Form_Handler {
         $redirect = isset($_POST['redirect_url']) ? HSCF_Renderer::safe_redirect_url(wp_unslash($_POST['redirect_url'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated by safe_redirect_url().
         if ($result['success']) {
             wp_safe_redirect($redirect ? $redirect : add_query_arg('hscf', 'sent', $referer));
+        } elseif (!empty($result['captcha'])) {
+            // The CAPTCHA needs JavaScript, so say so instead of sending the visitor back without a word.
+            wp_die(
+                esc_html__('This form needs JavaScript for its security check. Please turn on JavaScript, go back and send the form again.', 'qowwa-forms-for-hubspot'),
+                esc_html__('Your message was not sent', 'qowwa-forms-for-hubspot'),
+                array('response' => 403, 'back_link' => true)
+            );
         } else {
             wp_safe_redirect(add_query_arg('hscf', 'error', $referer));
         }
@@ -70,12 +85,16 @@ class HSCF_Form_Handler {
      * Validate and send one submission to HubSpot.
      *
      * @param array $post Raw $_POST.
-     * @return array{success:bool,message:string}
+     * @return array{success:bool,message:string,captcha?:bool}
      */
     private function process($post) {
         $fail = static function ($message) {
             return array('success' => false, 'message' => $message);
         };
+        $ok = array(
+            'success' => true,
+            'message' => __('Thank you! Your form has been submitted successfully.', 'qowwa-forms-for-hubspot'),
+        );
 
         // Verify nonce
         $nonce = isset($post['nonce']) ? sanitize_text_field(wp_unslash($post['nonce'])) : '';
@@ -97,14 +116,39 @@ class HSCF_Form_Handler {
             return $fail(__('No form data received', 'qowwa-forms-for-hubspot'));
         }
 
-        // Honeypot: 1.1 markup uses "hscf_hp". 1.0.x markup (no hscf_v) used "website".
-        $is_v2 = !empty($post['hscf_v']);
-        if (!empty($post['hscf_hp']) || !empty($form_data['hscf_hp']) || (!$is_v2 && !empty($form_data['website']))) {
-            return $fail(__('Spam detected', 'qowwa-forms-for-hubspot'));
+        // Spam gate (since 1.2.0): honeypot, time token, name check, blocklists, screen-out rule, rate limits, CAPTCHA (if set up).
+        $spam = HSCF_Spam_Guard::check($post, $form_data, $form_id);
+
+        // Control fields are never sent to HubSpot. 1.0.x markup (no hscf_v) used "website" as the trap.
+        foreach (array_merge(HSCF_Spam_Guard::trap_names(), array('hscf_t', HSCF_Captcha::FIELD)) as $control) {
+            unset($form_data[$control]);
         }
-        unset($form_data['hscf_hp']);
-        if (!$is_v2) {
+        if (empty($post['hscf_v'])) {
             unset($form_data['website']);
+        }
+
+        if (true !== $spam) {
+            if ('expired' === $spam) {
+                // An old cached page, not spam: same answer as an expired nonce.
+                return $fail(__('Your session expired. Please reload the page and try again.', 'qowwa-forms-for-hubspot'));
+            }
+            HSCF_Spam_Guard::log($spam, $form_id, isset($form_data['email']) ? $form_data['email'] : '');
+            if ('screen_rule' === $spam) {
+                $context = $this->context($post);
+                HSCF_Spam_Guard::forward_screened($form_data, $form_id, isset($context['pageUri']) ? $context['pageUri'] : '');
+            }
+            if (HSCF_Spam_Guard::is_silent($spam)) {
+                // Answer exactly like a real success, so bots learn nothing. Nothing goes to HubSpot.
+                return $ok;
+            }
+            if ('captcha_failed' === $spam) {
+                return array(
+                    'success' => false,
+                    'message' => __('The security check failed. Please reload the page and try again.', 'qowwa-forms-for-hubspot'),
+                    'captcha' => true,
+                );
+            }
+            return $fail(__('Sorry, we could not send your message right now. Please try again in a few minutes.', 'qowwa-forms-for-hubspot'));
         }
 
         // Validate required fields
@@ -112,6 +156,9 @@ class HSCF_Form_Handler {
         if (!$validation_result['valid']) {
             return $fail($validation_result['message']);
         }
+
+        // Count it towards the rate limits only once it is about to be sent.
+        HSCF_Spam_Guard::record_submission($form_data['email']);
 
         // Sanitize all fields
         $sanitized_data = $this->sanitize_fields($form_data);
@@ -149,10 +196,7 @@ class HSCF_Form_Handler {
         }
 
         if ($result['success']) {
-            return array(
-                'success' => true,
-                'message' => __('Thank you! Your form has been submitted successfully.', 'qowwa-forms-for-hubspot'),
-            );
+            return $ok;
         }
         return $fail($result['message']);
     }
@@ -164,7 +208,7 @@ class HSCF_Form_Handler {
      * @return array
      */
     private function top_level_fields($post) {
-        $reserved = array('action', 'nonce', 'form_id', 'hscf_v', 'redirect_url', 'page_uri', 'page_name', 'hutk');
+        $reserved = array('action', 'nonce', 'form_id', 'hscf_v', 'hscf_t', HSCF_Captcha::FIELD, 'redirect_url', 'page_uri', 'page_name', 'hutk');
         return array_diff_key($post, array_flip($reserved));
     }
 
@@ -198,6 +242,14 @@ class HSCF_Form_Handler {
         }
         if (preg_match('/^[a-f0-9]{32}$/i', $hutk)) {
             $context['hutk'] = $hutk;
+        }
+
+        // Visitor IP (since 1.2.0), so HubSpot doesn't see every submission as coming from the web server.
+        if ('1' === get_option('hscf_send_ip', '1')) {
+            $ip = HSCF_Spam_Guard::client_ip();
+            if ('' !== $ip) {
+                $context['ipAddress'] = $ip;
+            }
         }
 
         return $context;

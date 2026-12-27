@@ -80,3 +80,22 @@
     margin-top: 5px;
     color: #666;
 }
+
+/* Tabs and spam log (since 1.2.0) */
+.hscf-tabs + .hscf-settings-container {
+    margin-top: 0;
+    border-top: 0;
+}
+
+.hscf-log-counts {
+    max-width: 700px;
+}
+
+.hscf-log td code,
+.hscf-log-counts td code {
+    font-size: 11px;
+}
+
+.hscf-clear-log {
+    margin-top: 15px;
+}
